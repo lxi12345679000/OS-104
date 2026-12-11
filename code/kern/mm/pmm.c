@@ -88,69 +88,6 @@ size_t nr_free_pages(void)
 }
 
 //lab2 请补充你在lab2中的代码
-//lab2 function1 2412896
-/* page_init - 根据 DTB 内存信息建立 Page 描述符数组，并把可用完整页交给 PMM */
-static void page_init(void) {
-    /* 1. PADDR() 依赖 va_pa_offset，必须先设置 */
-    va_pa_offset = PHYSICAL_MEMORY_OFFSET;
-
-    /* 2. 从 DTB 获取物理内存范围 */
-    uint64_t mem_base = get_memory_base();
-    uint64_t mem_size = get_memory_size();
-    if (mem_base == 0 || mem_size == 0) {
-        panic("page_init: invalid DTB memory info (base=0x%lx, size=0x%lx)",
-              (unsigned long)mem_base, (unsigned long)mem_size);
-    }
-    uint64_t mem_end = mem_base + mem_size;
-
-    /* 3. 可管理物理页号上界（不含）：npage = PPN(mem_base + mem_size) */
-    npage = PPN(mem_end);
-    if (npage <= nbase) {
-        panic("page_init: npage (%lu) <= nbase (%lu)",
-              (unsigned long)npage, (unsigned long)nbase);
-    }
-
-    /* 4. Page 描述符数组放在内核 end 之后，并按页对齐 */
-    extern char end[];
-    pages = (struct Page *)ROUNDUP((uintptr_t)end, PGSIZE);
-    size_t page_count = npage - nbase;
-
-    /* 5. 所有描述符先初始化为 reserved，避免未布局的页被提前分配 */
-    for (size_t i = 0; i < page_count; i++) {
-        pages[i].flags = 0;
-        pages[i].ref = 0;
-        pages[i].property = 0;
-        SetPageReserved(&pages[i]);
-    }
-
-    /* 6. 计算描述符数组末尾的物理地址，并向上按页对齐得到空闲区起点 */
-    uintptr_t pages_end_va = (uintptr_t)pages + page_count * sizeof(struct Page);
-    uintptr_t pages_end_pa = PADDR(pages_end_va);
-
-    if (pages_end_pa > mem_end) {
-        panic("page_init: Page array exceeds physical memory "
-              "(pages_end_pa=0x%lx, mem_end=0x%lx)",
-              (unsigned long)pages_end_pa, (unsigned long)mem_end);
-    }
-
-    uintptr_t free_start_pa = ROUNDUP(pages_end_pa, PGSIZE);
-    uintptr_t free_end_pa   = ROUNDDOWN((uintptr_t)mem_end, PGSIZE);
-
-    /* 7. 打印 physical memory map 及当前分配器名称 */
-    cprintf("physical memory map:\n");
-    cprintf("  memory: 0x%016lx, [0x%016lx, 0x%016lx].\n",
-            (unsigned long)mem_base,
-            (unsigned long)mem_base,
-            (unsigned long)(mem_end - 1));
-    cprintf("  allocator: %s\n", pmm_manager->name);
-
-    /* 8. 只有存在完整空闲页时才注册给底层 PMM */
-    if (free_start_pa < free_end_pa) {
-        size_t n = (free_end_pa - free_start_pa) / PGSIZE;
-        init_memmap(pa2page(free_start_pa), n);
-    }
-}
-
 
 // boot_map_segment - setup&enable the paging mechanism
 // parameters
@@ -286,15 +223,17 @@ struct Page *get_page(pde_t *pgdir, uintptr_t la, pte_t **ptep_store)
 static inline void page_remove_pte(pde_t *pgdir, uintptr_t la, pte_t *ptep)
 {
     if (*ptep & PTE_V)
-    {
-        struct Page *page = pte2page(*ptep);
-        page_ref_dec(page);
-        if (page_ref(page) == 0)
-        {
+    { //(1) check if this page table entry is
+        struct Page *page =
+            pte2page(*ptep); //(2) find corresponding page to pte
+        page_ref_dec(page);  //(3) decrease page reference
+        if (page_ref(page) ==
+            0)
+        { //(4) and free this page when page reference reachs 0
             free_page(page);
         }
-        *ptep = 0;
-        tlb_invalidate(pgdir, la);
+        *ptep = 0;                 //(5) clear second page table entry
+        tlb_invalidate(pgdir, la); //(6) flush tlb
     }
 }
 
@@ -364,16 +303,11 @@ void exit_range(pde_t *pgdir, uintptr_t start, uintptr_t end)
                         pd0[PDX0(d0start)] = 0;
                     }
                 }
-
+                else
+                    free_pd0 = 0;
                 d0start += PTSIZE;
             } while (d0start != 0 && d0start < d1start + PDSIZE && d0start < end);
             // free level 0 page directory only when all pde0s in it are already invalid
-            for (int i = 0; i < NPTEENTRY; i++) {
-                if (pd0[i] & PTE_V) {
-                    free_pd0 = 0;
-                    break;
-                }
-            }
             if (free_pd0)
             {
                 free_page(pde2page(pde1));
@@ -385,156 +319,11 @@ void exit_range(pde_t *pgdir, uintptr_t start, uintptr_t end)
     } while (d1start != 0 && d1start < end);
 }
 
-
-//lab5 function3 2412105
-// copy_range - 把 from 地址空间 [start, end) 的映射复制到 to
-//
-// share == false：深复制，每个页面分配新物理页，引用计数为 1。
-// share == true ：写时复制。共享原物理页并增加引用计数，把可写页面的
-//                 两侧 PTE 都改为只读并打上 PTE_COW。
-//
-// 2412105：任何一步失败都要回滚：先撤销 to 中已经建立的映射
-// （unmap_range 会同步减少页面引用计数），再恢复 from 中因本次 fork
-// 而新加上 COW 标记、且已经不再共享的页面。
-int
-copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, bool share)
-{
-    assert(start % PGSIZE == 0);
-    assert(end % PGSIZE == 0);
-    assert(start < end);
-    assert(USER_ACCESS(start, end));
-
-    uintptr_t addr;
-
-    for (addr = start; addr < end; addr += PGSIZE)
-    {
-        pte_t *src_ptep = get_pte(from, addr, 0);
-
-        // 父进程允许惰性分配，未建立的页不复制。
-        if (src_ptep == NULL || !(*src_ptep & PTE_V))
-        {
-            continue;
-        }
-
-        struct Page *src_page = pte2page(*src_ptep);
-        uint32_t perm = *src_ptep & 0x3FF;
-
-        if (share)
-        {
-            // 2412105：可写页才需要写时复制；只读页直接共享。
-            if (perm & (PTE_W | PTE_COW))
-            {
-                perm = (perm | PTE_COW) & ~PTE_W;
-            }
-
-            if (page_insert(to, src_page, addr, perm) != 0)
-            {
-                goto failed;
-            }
-
-            // 父进程一侧也改为只读 + COW，双方谁先写谁复制。
-            if (perm & PTE_COW)
-            {
-                *src_ptep = (*src_ptep | PTE_COW) & ~PTE_W;
-                tlb_invalidate(from, addr);
-            }
-        }
-        else
-        {
-            struct Page *dst_page = alloc_page();
-
-            if (dst_page == NULL)
-            {
-                goto failed;
-            }
-
-            memcpy(KADDR(page2pa(dst_page)),
-                   KADDR(page2pa(src_page)),
-                   PGSIZE);
-
-            // 深复制得到的是私有页，不应带 COW 标记。
-            perm &= ~PTE_COW;
-
-            if (page_insert(to, dst_page, addr, perm) != 0)
-            {
-                free_page(dst_page);
-                goto failed;
-            }
-        }
-    }
-
-    return 0;
-
-failed:
-    // 撤销 to 中 [start, addr) 已经建立的全部映射。
-    unmap_range(to, start, addr);
-
-    if (share)
-    {
-        // 2412105：若某个页面在 fork 前只被父进程引用，本次回滚后引用
-        // 计数会回到 1，此时必须把父进程 PTE 恢复为可写。
-        // 若原本就被多个进程共享（ref > 1），则保持 COW 状态不变。
-        uintptr_t rollback_addr;
-
-        for (rollback_addr = start;
-             rollback_addr < addr;
-             rollback_addr += PGSIZE)
-        {
-            pte_t *src_ptep = get_pte(from, rollback_addr, 0);
-
-            if (src_ptep != NULL && (*src_ptep & PTE_V)
-                && (*src_ptep & PTE_COW))
-            {
-                struct Page *page = pte2page(*src_ptep);
-
-                if (page_ref(page) == 1)
-                {
-                    *src_ptep = (*src_ptep | PTE_W) & ~PTE_COW;
-                    tlb_invalidate(from, rollback_addr);
-                }
-            }
-        }
-    }
-
-    return -E_NO_MEM;
-}
-
-
 //lab4 请补充你在lab4中的代码
-//lab4 function1 2412896
-/* page_insert - 在 pgdir 中建立 la -> page 的映射，权限为 perm
- * 返回 0 表示成功，-E_NO_MEM 表示中间页表分配失败 */
-int page_insert(pde_t *pgdir, struct Page *page, uintptr_t la, uint32_t perm) {
-    pte_t *ptep = get_pte(pgdir, la, 1);
-    if (ptep == NULL) {
-        return -E_NO_MEM;
-    }
 
-    page_ref_inc(page);
+//lab5 请补充你在lab5中的代码
 
-    if (*ptep & PTE_V) {
-        struct Page *old_page = pte2page(*ptep);
-        if (old_page == page) {
-            /* 同一物理页重复映射到同一地址：只更新权限，不重复增加引用 */
-            page_ref_dec(page);
-        } else {
-            /* 原地址映射到其他物理页：先完整撤销旧映射 */
-            page_remove_pte(pgdir, la, ptep);
-        }
-    }
 
-    *ptep = pte_create(page2ppn(page), perm);
-    tlb_invalidate(pgdir, la);
-    return 0;
-}
-
-/* page_remove - 幂等删除 la 处的映射；未映射时安静返回 */
-void page_remove(pde_t *pgdir, uintptr_t la) {
-    pte_t *ptep = get_pte(pgdir, la, 0);
-    if (ptep != NULL) {
-        page_remove_pte(pgdir, la, ptep);
-    }
-}
 
 // invalidate a TLB entry, but only if the page tables being
 // edited are the ones currently in use by the processor.
@@ -732,17 +521,4 @@ static int get_pgtable_items(size_t left, size_t right, size_t start,
         return perm;
     }
     return 0;
-}
-
-// 2412634：打印当前 Sv39 根页表的有效项及低十位权限标志。
-void print_pgdir(void)
-{
-    uintptr_t root_ppn = read_csr(satp) & ((1UL << 44) - 1);
-    pde_t *root = KADDR(root_ppn << RISCV_PGSHIFT);
-    for (size_t i = 0; i < PGSIZE / sizeof(*root); i++) {
-        if (root[i] & PTE_V) {
-            cprintf("root[%d] pa %p flags 0x%x\n", (int)i,
-                    (void *)PDE_ADDR(root[i]), (unsigned)(root[i] & 0x3ff));
-        }
-    }
 }

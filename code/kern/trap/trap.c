@@ -15,7 +15,6 @@
 #include <sched.h>
 #include <sync.h>
 #include <sbi.h>
-#include <pmm.h>
 #include <proc.h>
 
 #define TICK_NUM 100
@@ -51,7 +50,6 @@ bool trap_in_kernel(struct trapframe *tf)
 void print_trapframe(struct trapframe *tf)
 {
     cprintf("trapframe at %p\n", tf);
-    // cprintf("trapframe at 0x%x\n", tf);
     print_regs(&tf->gpr);
     cprintf("  status   0x%08x\n", tf->status);
     cprintf("  epc      0x%08x\n", tf->epc);
@@ -97,128 +95,12 @@ void print_regs(struct pushregs *gpr)
 
 extern struct mm_struct *check_mm_struct;
 
-/*
- * 2412634 罗茜：处理 S 态中断。
- * 时钟中断负责设置下一次事件和调度标志，软件中断负责清除挂起位。
- */
-void interrupt_handler(struct trapframe *tf)
-{
-    uintptr_t interrupt_flag = (uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1);
-    uintptr_t irq = tf->cause & ~interrupt_flag;
+//lab6 function1-2 YOUR CODE update interrupt_handler
 
-    if (irq == IRQ_S_TIMER)
-    {
-        clock_set_next_event();
-        ticks++;
-        if (ticks % TICK_NUM == 0)
-        {
-            // 2412634：每 100 个时钟 tick 请求一次重新调度。
-            if (current != NULL)
-            {
-                current->need_resched = 1;
-            }
-            print_ticks();
-        }
-    }
-    else if (irq == IRQ_S_SOFT)
-    {
-        clear_csr(sip, SIP_SSIP);
-    }
-    else
-    {
-        cprintf("unknown interrupt: cause %d\n", (int)irq);
-        print_trapframe(tf);
-    }
-}
+void kernel_execve_ret(struct trapframe *tf, uintptr_t kstacktop);
 
-/*
- * 2412634 罗茜：把 RISC-V 的缺页原因转换为统一软件错误码。
- * error_code 同时描述用户/内核、读/写以及页表项是否已经存在。
- */
-static uint32_t
-page_fault_error_code(struct trapframe *tf)
-{
-    uint32_t error_code = 0;
-    if (!trap_in_kernel(tf))
-    {
-        error_code |= PFAULT_USER;
-    }
-    if (tf->cause == CAUSE_STORE_PAGE_FAULT)
-    {
-        error_code |= PFAULT_WRITE;
-    }
 
-    if (current != NULL && current->mm != NULL)
-    {
-        // 2412634：COW 缺页时 PTE 仍然有效，只是写保护，
-        // 因此需要单独设置 PFAULT_PRESENT。
-        pte_t *ptep = get_pte(current->mm->pgdir, tf->tval, 0);
-        if (ptep != NULL && (*ptep & PTE_V))
-        {
-            error_code |= PFAULT_PRESENT;
-        }
-    }
-    return error_code;
-}
-
-/*
- * 2412634 罗茜：统一缺页入口。
- * 普通按需分页和 COW 都由贺佳怡实现的 do_pgfault 处理。
- */
-static void
-handle_page_fault(struct trapframe *tf)
-{
-    if (current == NULL)
-    {
-        print_trapframe(tf);
-        panic("page fault before process initialization");
-    }
-
-    bool in_kernel = trap_in_kernel(tf);
-    struct mm_struct *mm = current->mm;
-    // 2412634：tval 是触发缺页的虚拟地址，error_code 描述访问类型。
-    int ret = do_pgfault(mm, page_fault_error_code(tf), tf->tval);
-    if (ret == 0)
-    {
-        return;
-    }
-
-    print_trapframe(tf);
-    if (in_kernel)
-    {
-        panic("page fault in kernel mode: %e", ret);
-    }
-
-    // 2412634：用户态非法访问只结束当前进程，不能让内核整体崩溃。
-    cprintf("killed by kernel: user page fault, ret=%e\n", ret);
-    do_exit(-E_KILLED);
-}
-
-//lab5 function1 2412634
-void exception_handler(struct trapframe *tf)
-{
-    switch (tf->cause)
-    {
-    case CAUSE_USER_ECALL:
-        // 2412634：ecall 是 4 字节指令，返回前必须跳过它。
-        tf->epc += 4;
-        syscall();
-        break;
-    case CAUSE_LOAD_PAGE_FAULT:
-    case CAUSE_STORE_PAGE_FAULT:
-        handle_page_fault(tf);
-        break;
-    default:
-        print_trapframe(tf);
-        if (current != NULL && !trap_in_kernel(tf))
-        {
-            // 2412634：其他用户态异常终止当前进程，保留内核继续运行。
-            cprintf("killed by kernel: unhandled user exception\n");
-            do_exit(-E_KILLED);
-        }
-        panic("unhandled exception in kernel mode");
-    }
-}
+//lab5 请补充你在lab5中的代码
 
 
 static inline void trap_dispatch(struct trapframe *tf)
