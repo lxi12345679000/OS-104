@@ -95,12 +95,77 @@ void print_regs(struct pushregs *gpr)
 
 extern struct mm_struct *check_mm_struct;
 
-//lab6 function1-2 YOUR CODE update interrupt_handler
+//lab6 function1-2 2412896 update interrupt_handler
+/* interrupt_handler - 处理 S 态中断，时钟节拍交给当前调度类 */
+void interrupt_handler(struct trapframe *tf)
+{
+    uintptr_t interrupt_flag = (uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1);
+    uintptr_t irq = tf->cause & ~interrupt_flag;
+
+    if (irq == IRQ_S_TIMER)
+    {
+        clock_set_next_event();
+        ticks++;
+
+        if (ticks % TICK_NUM == 0)
+        {
+            print_ticks();
+        }
+
+        /* Lab6：把时钟节拍交给当前调度类，由 RR/Stride 更新时间片。 */
+        if (current != NULL)
+        {
+            sched_class_proc_tick(current);
+        }
+    }
+    else if (irq == IRQ_S_SOFT)
+    {
+        clear_csr(sip, SIP_SSIP);
+    }
+    else
+    {
+        cprintf("unknown interrupt: cause %d\n", (int)irq);
+        print_trapframe(tf);
+    }
+}
 
 void kernel_execve_ret(struct trapframe *tf, uintptr_t kstacktop);
 
+//lab5 function1 2412634
+/* exception_handler - 用户态 ecall 进入 syscall，其余异常打印现场 */
+void exception_handler(struct trapframe *tf)
+{
+    switch (tf->cause)
+    {
+    case CAUSE_USER_ECALL:
+        /* ecall 是 4 字节指令，返回用户态前必须跳过它。 */
+        tf->epc += 4;
+        syscall();
+        break;
 
-//lab5 请补充你在lab5中的代码
+    case CAUSE_ILLEGAL_INSTRUCTION:
+    case CAUSE_BREAKPOINT:
+    {
+        uint16_t instruction = *(volatile uint16_t *)tf->epc;
+        uintptr_t instruction_length = (instruction & 0x3) == 0x3 ? 4 : 2;
+
+        if (tf->cause == CAUSE_ILLEGAL_INSTRUCTION)
+        {
+            cprintf("Illegal instruction at %p\n", (void *)tf->epc);
+        }
+        else
+        {
+            cprintf("Breakpoint at %p\n", (void *)tf->epc);
+        }
+        tf->epc += instruction_length;
+        break;
+    }
+
+    default:
+        print_trapframe(tf);
+        break;
+    }
+}
 
 
 static inline void trap_dispatch(struct trapframe *tf)

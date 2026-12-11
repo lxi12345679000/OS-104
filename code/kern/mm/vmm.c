@@ -202,7 +202,35 @@ out:
     return ret;
 }
 
-//lab5  请补充你在lab5中的代码
+//lab5 function3 2412105 (adapted for lab6: deep copy)
+// dup_mmap - 复制 from 地址空间中的全部 VMA 到 to
+// lab6 不要求 COW，这里按页深复制，子进程拥有独立的用户页面。
+int
+dup_mmap(struct mm_struct *to, struct mm_struct *from)
+{
+    assert(to != NULL && from != NULL);
+    assert(to->pgdir != NULL && from->pgdir != NULL);
+
+    list_entry_t *list = &(from->mmap_list);
+    list_entry_t *le = list;
+    while ((le = list_next(le)) != list)
+    {
+        struct vma_struct *vma = le2vma(le, list_link);
+        struct vma_struct *new_vma =
+            vma_create(vma->vm_start, vma->vm_end, vma->vm_flags);
+        if (new_vma == NULL)
+        {
+            return -E_NO_MEM;
+        }
+        insert_vma_struct(to, new_vma);
+        if (copy_range(to->pgdir, from->pgdir,
+                       vma->vm_start, vma->vm_end, 0) != 0)
+        {
+            return -E_NO_MEM;
+        }
+    }
+    return 0;
+}
 
 void exit_mmap(struct mm_struct *mm)
 {
