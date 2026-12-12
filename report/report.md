@@ -773,6 +773,47 @@ Total Score: 60/60
 
 ---
 
+### 5.3 统一负载横向测评
+
+新增 `code/user/schedbench.c` 作为统一负载。每个子进程用 `gettime_msec()` 记录首次运行时间、`yield()` 后恢复时间和结束时间；父进程用 `waitpid()` 取回打包后的结果。计时单位为毫秒，`gettime_msec()` 的粒度为 10ms。
+
+四个场景：
+
+- `simultaneous`：同时创建 3 个 300ms 子进程；
+- `mixed`：创建 1 个 700ms 长任务和 2 个 200ms 短任务；
+- `late`：先创建 700ms 长任务，父进程 `yield()` 5 次后再创建 200ms 短任务；
+- `blocking`：2 个 200ms 子进程，执行中连续 `yield()` 5 次再继续工作，记录阻塞后的恢复延迟。
+
+**同时到达与长短混合（response / turnaround，单位 ms）：**
+
+| 调度器 | simultaneous response | simultaneous turnaround | mixed response | mixed turnaround |
+|---|---|---|---|---|
+| RR | 20 / 10 / 10 | 320 / 410 / 410 | 10 / 10 / 0 | 710 / 360 / 350 |
+| Stride（斜堆） | 20 / 10 / 10 | 320 / 410 / 410 | 20 / 10 / 10 | 720 / 360 / 360 |
+| Stride（链表） | 10 / 10 / 0 | 310 / 410 / 400 | 20 / 10 / 10 | 720 / 360 / 360 |
+| CFS | 10 / 20 / 20 | 330 / 330 / 330 | 10 / 20 / 20 | 710 / 230 / 230 |
+
+**晚到、阻塞与总时长：**
+
+| 调度器 | late 短任务 response / turnaround | late_delay | blocking yieldwait | blocking turnaround | 四场景总时长 |
+|---|---|---|---|---|---|
+| RR | 50 / 300 | 200 | 300 / 300 | 500 / 550 | 2380 |
+| Stride（斜堆） | 50 / 300 | 200 | 300 / 300 | 560 / 600 | 2450 |
+| Stride（链表） | 50 / 300 | 200 | 300 / 300 | 510 / 550 | 2390 |
+| CFS | 0 / 200 | 10 | 220 / 210 | 430 / 440 | 2200 |
+
+原始串口日志在 `report/bench-logs/`：`rr.txt`、`stride_heap.txt`、`stride_list.txt`、`cfs.txt`。
+
+**结果分析：**
+
+1. **同等优先级下 RR 与两版 Stride 接近**。三个 Stride 场景的 response/turnaround 与 RR 基本在同一量级，说明在优先级都为 1 时，Stride 的 `pass` 相同，退化为近似轮转。
+2. **斜堆版与链表版差异很小**。本次只有 3 个左右的就绪进程，链表扫描的 O(n) 开销不明显；斜堆的 O(log n) 优势要在就绪进程更多时才会体现。两者总时长分别为 2450ms 和 2390ms，差值在 10ms 计时粒度和 QEMU 抖动范围内。
+3. **CFS 对短任务和晚到任务更友好**。`simultaneous` 中三个子进程的 turnaround 都是 330ms；`mixed` 中两个短任务 230ms 完成，而 RR/Stride 约 350~360ms；晚到短任务的 response 为 0ms，RR/Stride 为 50ms。
+4. **阻塞恢复延迟**：RR/Stride 约 300ms，CFS 约 210~220ms。CFS 的 `vruntime` 下限使长期休眠/让出 CPU 的进程回到队列后不会因为虚拟时间过旧而获得过大优势，恢复更快。
+5. **公平性与优先级份额**：本表使用相同优先级，无法体现 Stride 的优先级比例；`priority.c` 的专项结果见罗茜的日志：斜堆/链表 Stride 的 `sched result` 为 `1 2 2 3 3`，CFS 为 `1 2 3 4 5`，分别体现 Stride 的优先级比例和 CFS 的权重公平性。
+
+计时粒度为 10ms，数据为单次运行的代表值；趋势用于比较算法差异，不作为精确基准。
+
 ## 六、实验总结与收获
 
 ### 6.1 重要知识点与 OS 原理对应
