@@ -47,7 +47,7 @@
 
 ## 三、实验整体逻辑分析
 
-### 3.1 本章节的逻辑主线
+### 2.1 本章节的逻辑主线
 
 Lab6 围绕“把调度策略从通用调度流程中解耦”展开。Lab5 的 `sched.c` 直接实现 FIFO 扫描；Lab6 将它拆成两层：
 
@@ -56,7 +56,7 @@ Lab6 围绕“把调度策略从通用调度流程中解耦”展开。Lab5 的 
 
 进程状态变化、trap 返回和时钟中断都通过统一接口触发调度，不直接依赖某一种算法。
 
-### 3.2 功能的逐步实现
+### 2.2 功能的逐步实现
 
 1. 先补回 Lab2–5 的 pmm、vmm、proc、switch、syscall、trap 前置代码，保证 Lab6 能运行在完整的进程管理基础上；
 2. 在 `alloc_proc()` 中初始化 `rq`、`run_link`、`time_slice`、`lab6_run_pool`、`lab6_stride`、`lab6_priority` 等调度字段；
@@ -71,11 +71,16 @@ Lab6 围绕“把调度策略从通用调度流程中解耦”展开。Lab5 的 
 
 <!-- 以下为各成员原始报告章节，按分工原样合并，未改动正文内容。 -->
 
-# Lab6 功能模块一：调度器框架准备、代码更新与理解
+### 功能模块一：调度器框架准备、代码更新与理解
 
 **负责人：** 2412896-石欣哲
 
-## 1. 模块整体逻辑
+**需要实现/修改的函数：** `alloc_proc()`、`interrupt_handler()`、`schedule()`、`sched_init()`。
+
+
+**负责人：** 2412896-石欣哲
+
+#### 模块功能描述
 
 Lab6 把 Lab5 中直接写在 `sched.c` 里的 FIFO 调度逻辑拆成两层：
 
@@ -92,9 +97,17 @@ Lab6 把 Lab5 中直接写在 `sched.c` 里的 FIFO 调度逻辑拆成两层：
 4. `sched_init()` 完成调度类选择和运行队列初始化；
 5. 回填 Lab2–5 的 pmm、vmm、proc、switch、syscall、trap 等前置代码，使调度框架能够运行在完整的内核上。
 
-## 2. 核心代码改动
+#### 最终提示词
 
-### 2.1 `alloc_proc()` 的调度字段
+完整提示词见 `prompt.md` 中“2412896-石欣哲”的 1.1–1.3。
+
+#### 实现迭代过程
+
+生成结果与修正记录见 `prompt.md` 1.1–1.3。
+
+#### 核心代码改动
+
+##### 2.1 `alloc_proc()` 的调度字段
 
 Lab6 的 `struct proc_struct` 新增：
 
@@ -120,7 +133,7 @@ proc->lab6_priority = 1;
 
 这些字段在进程进入运行队列前必须有确定值，否则调度类可能操作未初始化的链表节点或斜堆节点。
 
-### 2.2 `interrupt_handler()` 的时钟接入
+##### 2.2 `interrupt_handler()` 的时钟接入
 
 Lab6 的时钟中断不再直接修改某一种调度算法的状态，而是统一调用：
 
@@ -139,7 +152,7 @@ if (irq == IRQ_S_TIMER) {
 
 `sched_class_proc_tick()` 对普通进程调用当前调度类的 `proc_tick()`，对 `idleproc` 则直接设置 `need_resched = 1`。这样 RR 和 Stride 只需要各自实现时间片处理，不需要修改中断处理函数。
 
-### 2.3 `schedule()` 与 `sched_init()`
+##### 2.3 `schedule()` 与 `sched_init()`
 
 `schedule()` 不再扫描 `proc_list`，而是通过调度类完成：
 
@@ -172,9 +185,9 @@ cprintf("sched class: %s\n", sched_class->name);
 
 如需验证 RR，只需把 `sched_class` 指向 `default_sched_class`，通用调度流程不变。
 
-## 3. 六项分析
+#### 六项分析
 
-### 3.1 调度类结构体 `struct sched_class`
+##### 3.1 调度类结构体 `struct sched_class`
 
 `struct sched_class` 用五个函数指针描述一种调度策略：
 
@@ -194,7 +207,7 @@ cprintf("sched class: %s\n", sched_class->name);
 - 测试程序可以直接调用某个调度类的接口，验证队列行为；
 - 通过修改 `sched_class` 指针即可切换策略，便于比较不同算法。
 
-### 3.2 `struct run_queue` 在 Lab5 与 Lab6 中的差异
+##### 3.2 `struct run_queue` 在 Lab5 与 Lab6 中的差异
 
 Lab5 的调度逻辑直接扫描全局 `proc_list`，没有独立的运行队列结构；进程的 `need_resched` 和时间片处理也写在 FIFO 调度代码里。
 
@@ -218,7 +231,7 @@ struct run_queue {
 
 如果只用链表，Stride 每次 `pick_next` 都要扫描整个队列；如果只用斜堆，RR 的 FIFO 顺序又不好表达。因此 Lab6 在运行队列中同时保留两种结构，由具体调度类决定使用哪一种，未使用的字段保持为空。
 
-### 3.3 `sched_init()`、`wakeup_proc()` 和 `schedule()` 的变化
+##### 3.3 `sched_init()`、`wakeup_proc()` 和 `schedule()` 的变化
 
 **`sched_init()`**：
 
@@ -237,7 +250,7 @@ struct run_queue {
 
 这样 `sched.c` 中不再出现任何 RR/Stride 特有的链表或斜堆操作，算法变化被限制在各自的调度类文件内。
 
-### 3.4 调度类初始化流程
+##### 3.4 调度类初始化流程
 
 内核启动顺序为：
 
@@ -265,7 +278,7 @@ kern_init
 
 `default_sched_class` 和 `stride_sched_class` 都是全局 `struct sched_class` 对象，其中的函数指针在编译期绑定到各自实现；`sched_init()` 只保存一个指向它们的指针，后续所有调度操作都通过这个指针调用。
 
-### 3.5 进程调度流程
+##### 3.5 进程调度流程
 
 ```text
 时钟中断
@@ -294,7 +307,7 @@ trap 返回用户态 / cpu_idle / do_wait 等调度点
 
 `need_resched` 是“需要重新调度”的延迟标志：时钟中断只负责设置它，不在中断上下文里直接切换进程；真正切换发生在 trap 返回、`cpu_idle()`、`do_wait()` 等安全调度点。这样可以把“发现需要调度”和“执行上下文切换”分开，避免在中断处理过程中破坏当前栈和 trapframe。
 
-### 3.6 调度算法切换机制
+##### 3.6 调度算法切换机制
 
 增加一种新调度算法时，需要做三件事：
 
@@ -311,7 +324,7 @@ trap 返回用户态 / cpu_idle / do_wait 等调度点
 - 测试程序可以独立调用某个类，不需要改内核启动流程；
 - 切换算法只需改 `sched_init()` 的一行指针赋值，其他调度路径不变。
 
-## 4. 当前验证状态
+#### 测试验证
 
 - `make`：所有源码编译通过，最终链接只缺 `stride_sched_class`，需要罗茜完成 Stride 模块；
 - `make grade`：还需要贺佳怡的 `default_sched_class`（RR），之后才能跑 `[Test RR Scheduler] PASS`、`[Test Stride Scheduler] PASS` 和 `priority`；
@@ -320,13 +333,18 @@ trap 返回用户态 / cpu_idle / do_wait 等调度点
 
 ---
 
-# Lab6 功能模块二：RR 调度器
+### 功能模块二：RR 调度器
+
+**负责人：** 2412105-贺佳怡
+
+**需要实现/修改的函数：** `RR_init()`、`RR_enqueue()`、`RR_dequeue()`、`RR_pick_next()`、`RR_proc_tick()` 和 `default_sched_class`。
+
 
 **负责人：** 2412105-贺佳怡  
 **代码位置：** `code/kern/schedule/default_sched.c`  
 **个人分支：** `feat/lab6-rr-hjy`（基于 `origin/lab6`）
 
-## 1. 交付范围
+#### 模块功能描述
 
 本模块在 Lab6 的 `sched_class` 框架下实现 Round-Robin（RR）调度类：
 
@@ -340,9 +358,17 @@ trap 返回用户态 / cpu_idle / do_wait 等调度点
 `default_sched_class` 与 Stride 的 `stride_sched_class` 通过同一组函数指针接入
 `kern/schedule/sched.c`，切换算法只需修改 `sched_init()` 中的一次赋值。
 
-## 2. 实现说明
+#### 最终提示词
 
-### 2.1 数据结构与关键链表操作
+完整提示词见 `prompt.md` 中“2412105-贺佳怡”部分。
+
+#### 实现迭代过程
+
+生成结果与修正记录见 `prompt.md` 中 RR 的“生成代码中的问题与修复”。
+
+#### 实现说明
+
+##### 2.1 数据结构与关键链表操作
 
 RR 只使用 `struct run_queue` 中的 `run_list`、`proc_num` 和
 `max_time_slice`。每个进程通过 `proc_struct.run_link` 挂到队列上。
@@ -359,7 +385,7 @@ RR 只使用 `struct run_queue` 中的 `run_list`、`proc_num` 和
 `sched_class_pick_next()` 之后调用 `sched_class_dequeue(next)`。这样
 “选择”和“移除”分开，测试可以在 `pick_next` 之后继续检查该进程。
 
-### 2.2 五个接口
+##### 2.2 五个接口
 
 ```c
 static void RR_init(struct run_queue *rq) {
@@ -396,7 +422,7 @@ static void RR_proc_tick(struct run_queue *rq, struct proc_struct *proc) {
 }
 ```
 
-### 2.3 边界处理
+##### 2.3 边界处理
 
 - **空队列**：`RR_pick_next` 返回 `NULL`；`schedule()` 随后回退到
   `idleproc`，不会解引用空节点。
@@ -414,7 +440,7 @@ static void RR_proc_tick(struct run_queue *rq, struct proc_struct *proc) {
   跳过 `idleproc`；`sched_class_proc_tick()` 对 idleproc 直接置
   `need_resched`。因此 RR 的队列里只有普通进程。
 
-## 3. 与 Lab5 的同名函数变化
+#### 与 Lab5 的同名函数变化
 
 Lab5 的 `schedule()` 直接扫描全局 `proc_list`，把 FIFO 策略、运行队列和
 上下文切换写在同一处；进程的时间片也由时钟中断直接修改。
@@ -441,16 +467,16 @@ if (next != current)
 `default_sched.c`，也避免 Lab5 中“扫描 `proc_list` 时还要判断状态”的
 隐式耦合。
 
-## 4. RR 分析
+#### RR 分析
 
-### 4.1 优点
+##### 4.1 优点
 
 - 实现简单，只需一个 FIFO 链表和 O(1) 的入队/出队/取队首。
 - 公平：所有可运行进程按顺序获得 CPU，等待时间有上界，不会饥饿。
 - 响应时间可预测，适合分时交互和批处理混合的通用负载。
 - 与优先级无关，不需要估计运行时间，工程上容易部署。
 
-### 4.2 缺点
+##### 4.2 缺点
 
 - 不区分进程重要性，高优先级或交互进程不能优先获得 CPU。
 - 平均周转时间通常不如 SJF/SRTF，短任务可能排在大任务后面。
@@ -458,7 +484,7 @@ if (next != current)
 - 对 I/O 密集型进程不友好：它可能每次只用很短 CPU 就阻塞，却仍按
   固定时间片排队。
 
-### 4.3 时间片大小的影响
+##### 4.3 时间片大小的影响
 
 以 `MAX_TIME_SLICE = 5` 个 tick 为例：
 
@@ -470,9 +496,9 @@ if (next != current)
   把大部分时间花在上下文切换上。实际系统还会根据进程类型动态调整
   （交互进程小时间片、CPU 密集型大时间片）。
 
-## 5. 验证
+#### 验证
 
-### 5.1 单元测试（tools/test_lab6.c）
+##### 5.1 单元测试（tools/test_lab6.c）
 
 测试由 `tools/inject.py` 注入到临时评分副本的 `sched_init()` 末尾，验证：
 
@@ -494,7 +520,7 @@ sched class: RR_scheduler
 ++ setup timer interrupts
 ```
 
-### 5.2 priority 负载下的轮转记录
+##### 5.2 priority 负载下的轮转记录
 
 在临时副本中把 `sched_class` 指向 `&default_sched_class`，用
 `make build-priority` 构造包含 `priority` 用户程序的镜像。`priority`
@@ -549,7 +575,7 @@ init check memory pass.
 > 在 QEMU 8.2.2 上跑，需要把 `libs/sbi.h` 改成 SBI v0.2+（a6=FID）调用，
 > 这属于公共代码，未在本分支修改。
 
-### 5.3 复跑命令
+##### 5.3 复跑命令
 
 ```bash
 cd code
@@ -565,7 +591,7 @@ qemu-system-riscv64 -machine virt -nographic -bios default \
 make grade
 ```
 
-## 6. Challenge 1：FIFO / SJF / SRTF / 静态优先级
+#### Challenge 1：FIFO / SJF / SRTF / 静态优先级
 
 指导书 Challenge 1 的要求是“实现尽可能多的基本调度算法，并设计测试用例，
 定量分析不同指标上的差异，说明适用范围”。本实验在
@@ -573,7 +599,7 @@ make grade
 不修改 `proc.h` 等公共结构**，因此不会和石欣哲的公共构建、罗茜的 Stride
 文件冲突。
 
-### 6.1 字段复用约定
+##### 6.1 字段复用约定
 
 新增 burst/剩余时间字段需要改 `proc_struct`，不在本模块的修改范围内。
 四种策略复用已有字段：
@@ -588,7 +614,7 @@ make grade
 的 `lab6_stride` 为 0，SJF/SRTF 会退化为 `MAX_TIME_SLICE`，等价于 FIFO；
 这是“不改公共结构”的代价，已在代码注释中说明。
 
-### 6.2 四种策略的实现
+##### 6.2 四种策略的实现
 
 | 策略 | 入队 | `pick_next` | `proc_tick`（抢占行为） |
 |---|---|---|---|
@@ -601,7 +627,7 @@ make grade
 天然按 FIFO 打破平局。除 FIFO 外，运行队列仍按入队顺序挂链，选择时扫描
 链表；四种策略的 `dequeue` 和队列状态维护复用同一组 helper。
 
-### 6.3 测试负载与指标
+##### 6.3 测试负载与指标
 
 测试在临时评分副本中作为内核启动测试运行（不提交），直接调用真实的
 `sched_class` 实现，按 tick 模拟进程到达、运行、抢占和完成，统计：
@@ -616,7 +642,7 @@ make grade
 2. **W2-short-late**：长作业 burst 10 在 t=0 到达，短作业 burst 2 在 t=1 到达；
 3. **W3-priority**：4 个进程同时到达、burst 都为 4，priority = 1~4。
 
-### 6.4 定量结果
+##### 6.4 定量结果
 
 ```text
 [Challenge1] W1-same-mixed RR_scheduler wait=8.0 turn=11.7 resp=6.2 order=101,102,103,100
@@ -641,7 +667,7 @@ make grade
 SJF、SRTF、Priority 的顺序相同；W3 中 burst 全相等，只有 Priority 改变了
 完成顺序，可区分“按 burst”与“按优先级”。
 
-### 6.5 差异与适用范围
+##### 6.5 差异与适用范围
 
 - **FIFO**：实现最简单、无抢占、切换最少；但短作业排在大作业后面时等待
   时间被放大（W1 平均等待 8.5，W2 短作业等待 9 tick），适合作业长度接近、
@@ -659,7 +685,7 @@ SJF、SRTF、Priority 的顺序相同；W3 中 burst 全相等，只有 Priority
 > 测试按 tick 粒度模拟，W2 中 SRTF 在短作业到达后的下一个 tick 才完成抢占，
 > 因此绝对数值比理论值晚 1 个 tick；这不影响策略之间的相对比较。
 
-### 6.6 如何选择 Challenge 1 的策略
+##### 6.6 如何选择 Challenge 1 的策略
 
 四种策略的 `struct sched_class` 对象都是全局符号：
 `fifo_sched_class`、`sjf_sched_class`、`srtf_sched_class`、
@@ -676,17 +702,22 @@ sched_class = &stride_sched_class;
 
 ---
 
-# 两版 Stride 与 CFS
+### 功能模块三：Stride 与 CFS
+
+**负责人：** 2412634-罗茜
+
+**需要实现/修改的函数：** `proc_stride_comp_f()`、`stride_init()`、`stride_enqueue()`、`stride_dequeue()`、`stride_pick_next()`、`stride_proc_tick()`、`stride_sched_class`，以及链表版 Stride 和简化 CFS。
+
 
 负责人为 2412634 罗茜。基线为正式仓库 `lab6` 分支的 `820c0a4`。验证环境为 Docker Ubuntu 22.04.5、SiFive RISC-V GCC 10.2.0 和 QEMU 4.1.1。
 
-## 实现规格
+#### 模块功能描述
 
 功能模块三使用同一份选取规则、时间片逻辑和边界处理。斜堆版从堆根取得最小 stride，链表版遍历就绪队列选取最小 stride。两个版本都按 PID 打破相同 stride 的平局，入队和出队同步维护 `rq` 和 `proc_num`。空队列返回 `NULL`，零优先级按 1 处理，极高优先级的步长至少为 1。选取时更新 stride，框架紧接着出队被选中的进程。
 
 CFS 是单核简化实现。就绪链表按虚拟运行时间排序，每个节拍将 `2^32 / max(weight, 1)` 加到当前任务的虚拟运行时间上。若队首任务的虚拟运行时间已经追平或低于当前任务，标记重新调度。新进程和唤醒进程入队时会把虚拟运行时间抬高到队列下限，以限制休眠带来的调度优势。排序链表的插入为线性复杂度。
 
-### Stride 的差值上界、回绕与份额
+##### Stride 的差值上界、回绕与份额
 
 设最大步长为 `PASS_MAX`。若一轮开始时全部就绪进程的 stride 落在 `[m, m + PASS_MAX]`，本轮只推进最小值 `m`，推进后它仍在该区间内。因此新的最大值与最小值之差仍不超过 `PASS_MAX`。初始 stride 相同，所以固定就绪集合下可逐轮归纳。实际实现把较旧的入队值抬到当前虚拟时间，并用 64 位队列下限识别长期休眠的进程，避免古老的 32 位数值回绕后看起来仍然有效。
 
@@ -694,7 +725,10 @@ CFS 是单核简化实现。就绪链表按虚拟运行时间排序，每个节�
 
 若进程长期同时可运行且用满相同长度的时间片，令 `n_i` 是其被选中的次数，`pass_i` 是步长。各进程的 `n_i × pass_i` 长期只差一个有界量，所以 `n_i / n_j` 趋近于 `pass_j / pass_i`。在常用优先级范围内，按优先级倒数选步长，份额近似与优先级成正比。整数除法和最小步长会限制极端权重的分辨率。
 
-## 实际提示词与验证过程
+#### 最终提示词与实现迭代过程
+
+完整提示词与验证过程如下。
+
 
 任务的原始提示词：
 
@@ -702,15 +736,15 @@ CFS 是单核简化实现。就绪链表按虚拟运行时间排序，每个节�
 
 实现细节由指导书、正式分支中的 `sched_class` 接口和上面的规格确定。回归测试从 32 位回绕边界开始，验证两版 Stride 的 200 次调度顺序相同。另检查长休眠回队、空队列、零优先级和时间片耗尽。CFS 用固定的 200 个节拍核对权重分配，同时验证重新调度和唤醒下限。测试过程中，首次专项运行让 QEMU 继承了 Docker 中执行脚本的标准输入，干扰了脚本的后续命令。重跑时把 QEMU 的标准输入接到 `/dev/null`，保留成功运行的日志。
 
-## QEMU 4.1.1 验证记录
+#### 验证结果
 
 | 调度器 | `priority.c` 的 `sched result` | 完整串口日志 |
 |---|---|---|
-| 斜堆版 Stride | `1 2 2 3 3` | [stride_scheduler.txt](lqx-logs/stride_scheduler.txt) |
-| 链表版 Stride | `1 2 2 3 3` | [stride_list_scheduler.txt](lqx-logs/stride_list_scheduler.txt) |
-| CFS | `1 2 3 4 5` | [cfs_scheduler.txt](lqx-logs/cfs_scheduler.txt) |
+| 斜堆版 Stride | `1 2 2 3 3` | [stride_scheduler.txt](../logs/lqx-logs/stride_scheduler.txt) |
+| 链表版 Stride | `1 2 2 3 3` | [stride_list_scheduler.txt](../logs/lqx-logs/stride_list_scheduler.txt) |
+| CFS | `1 2 3 4 5` | [cfs_scheduler.txt](../logs/lqx-logs/cfs_scheduler.txt) |
 
-三次都观察到五个子进程退出和内存检查通过。现有 `priority.c` 报告的是固定窗口内的工作量估计，包含进程启动和结束开销。专项测试中，两版 Stride 的 200 次选取顺序完全相同，权重 1:3 的任务分别获得 50 和 150 次调度。CFS 对相同权重分别分配了 50 和 150 个节拍，并发生了 99 次进程切换。[专项测试日志](lqx-logs/focused.txt)
+三次都观察到五个子进程退出和内存检查通过。现有 `priority.c` 报告的是固定窗口内的工作量估计，包含进程启动和结束开销。专项测试中，两版 Stride 的 200 次选取顺序完全相同，权重 1:3 的任务分别获得 50 和 150 次调度。CFS 对相同权重分别分配了 50 和 150 个节拍，并发生了 99 次进程切换。[专项测试日志](../logs/lqx-logs/focused.txt)
 
 在仓库根目录进入 `code/` 后可逐个复跑。每次切换调度类前清理构建缓存。
 
@@ -730,7 +764,7 @@ checks=$(mktemp -d)
 cp -R code/. "$checks/"
 sed -i '/^static void lab6_pass/i static void lqx_scheduler_checks(void);' "$checks/tools/test_lab6.c"
 sed -i '/lab6_pass("Stride Scheduler");/a\    lqx_scheduler_checks();' "$checks/tools/test_lab6.c"
-cat report/lqx_scheduler_checks.c >> "$checks/tools/test_lab6.c"
+cat logs/lqx_scheduler_checks.c >> "$checks/tools/test_lab6.c"
 (
     cd "$checks"
     python3 tools/inject.py "$PWD"
@@ -765,9 +799,9 @@ Total Score: 60/60
 
 完整日志文件：
 
-- `report/make_grade_lab6.txt`：`make grade` 完整输出；
-- `report/priority_qemu_output.txt`：`priority` 在 QEMU 中的完整串口输出；
-- `report/lqx-logs/`：罗茜提供的 Stride、链表版 Stride、CFS 专项日志。
+- `../logs/make_grade_lab6.txt`：`make grade` 完整输出；
+- `../logs/priority_qemu_output.txt`：`priority` 在 QEMU 中的完整串口输出；
+- `../logs/lqx-logs/`：罗茜提供的 Stride、链表版 Stride、CFS 专项日志。
 
 评测过程中修正了一个公共问题：`print_ticks()` 在 `DEBUG_GRADE` 下原本会在 100 ticks 时提前 `panic("EOT: kernel seems ok.")`，导致 `priority` 跑不完；移除该提前 panic 后，评分完整通过。
 
@@ -802,7 +836,7 @@ Total Score: 60/60
 | Stride（链表） | 50 / 300 | 200 | 300 / 300 | 510 / 550 | 2390 |
 | CFS | 0 / 200 | 10 | 220 / 210 | 430 / 440 | 2200 |
 
-原始串口日志在 `report/bench-logs/`：`rr.txt`、`stride_heap.txt`、`stride_list.txt`、`cfs.txt`。
+原始串口日志在 `../logs/bench-logs/`：`rr.txt`、`stride_heap.txt`、`stride_list.txt`、`cfs.txt`。
 
 **结果分析：**
 

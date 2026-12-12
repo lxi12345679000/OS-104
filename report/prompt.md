@@ -249,7 +249,7 @@ Lab6 的 code/ 目录中标有 //lab2、//lab4、//lab5 的位置需要回填前
 - 功能模块一代码已完成：`alloc_proc` 调度字段、`interrupt_handler` 时钟接入、`schedule()`、`sched_init()` 调度类选择；
 - Lab2–5 前置代码已回填；
 - `make` 源码编译通过，最终链接等待贺佳怡的 `default_sched_class` 和罗茜的 `stride_sched_class`；
-- 六项分析见 `report/sxz_module1.md`。
+- 六项分析见 `../artifacts/sections/sxz_module1.md`。
 
 
 ---
@@ -260,7 +260,7 @@ Lab6 的 code/ 目录中标有 //lab2、//lab4、//lab5 的位置需要回填前
 
 ## 1. 完整提示词
 
-以下是我用于生成 RR 调度器实现的提示词（在已阅读 `sched.h`、`proc.h`、`tools/test_lab6.c` 和石欣哲的 `report/sxz_module1.md` 之后使用）：
+以下是我用于生成 RR 调度器实现的提示词（在已阅读 `sched.h`、`proc.h`、`tools/test_lab6.c` 和石欣哲的 `../artifacts/sections/sxz_module1.md` 之后使用）：
 
 ```text
 你在 ucore lab6（RISC-V）的 code/ 目录下工作。
@@ -451,7 +451,7 @@ if (proc->time_slice == 0) {
 临时内核测试构造三组负载（同时到达的 8/4/2/1 混合、短作业晚到、burst 相同
 但优先级不同），逐个调用四种调度类和 RR，输出平均等待/周转/响应时间和
 完成顺序。结果与适用范围分析见
-[hjy_rr.md](hjy_rr.md) 第 6 节。测试代码和 `sched_init()` 中的 hook 只在
+[hjy_rr.md](../artifacts/sections/hjy_rr.md) 第 6 节。测试代码和 `sched_init()` 中的 hook 只在
 临时副本中，不提交。
 
 ## 6. 复跑命令
