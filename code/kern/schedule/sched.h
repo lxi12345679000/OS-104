@@ -44,6 +44,7 @@ struct run_queue
     int max_time_slice;
     // For lab6 only
     skew_heap_entry_t *lab6_run_pool;
+    uint64_t lab6_min_vtime;  // Monotonic virtual-time floor for Stride or CFS
 };
 
 void sched_init(void);
