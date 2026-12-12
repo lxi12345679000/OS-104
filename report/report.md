@@ -39,7 +39,7 @@
 
 | 成员 | AI 编程工具 | 底层模型 |
 |---|---|---|
-| 2412896-石欣哲 | Claude Code（VS Code 扩展） | DeepSeek-v4-flash |
+| 2412896-石欣哲 | Claude Code | DeepSeek-v4-flash |
 | 2412105-贺佳怡 | Claude Code | DeepSeek-V4-Pro |
 | 2412634-罗茜 | Claude Code | DeepSeek-V4-Pro |
 
@@ -68,8 +68,6 @@ Lab6 围绕“把调度策略从通用调度流程中解耦”展开。Lab5 的 
 ---
 
 ## 四、实验内容与实现
-
-<!-- 以下为各成员原始报告章节，按分工原样合并，未改动正文内容。 -->
 
 ### 功能模块一：调度器框架准备、代码更新与理解
 
