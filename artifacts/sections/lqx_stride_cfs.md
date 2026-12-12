@@ -8,6 +8,11 @@
 
 CFS 是单核简化实现。就绪链表按虚拟运行时间排序，每个节拍将 `2^32 / max(weight, 1)` 加到当前任务的虚拟运行时间上。若队首任务的虚拟运行时间已经追平或低于当前任务，标记重新调度。新进程和唤醒进程入队时会把虚拟运行时间抬高到队列下限，以限制休眠带来的调度优势。排序链表的插入为线性复杂度。
 
+### 共享接口改动
+
+- **编译时选择调度类。** `code/Makefile` 将显式指定的 `LAB6_SCHED_CLASS` 作为内核编译宏传入，`sched.c` 在 `sched_init()` 中绑定所选调度类，省略该参数时选择斜堆版 `stride_sched_class`。`default_sched.h` 新增链表版 `stride_list_sched_class` 和简化版 `cfs_sched_class` 的声明，三种策略共用现有的 `sched_class` 回调。
+- **保存虚拟时间。** `proc.h` 新增两个 64 位进程字段，由 `proc.c` 的 `alloc_proc()` 初始化为零。两版 Stride 使用 `lab6_vtime_at_dispatch` 记录最近一次派发时的队列虚拟时间，以识别长期休眠进程的旧 stride。CFS 使用 `lab6_vruntime` 累计按权重折算的实际 CPU 节拍。`sched.h` 在运行队列中新增 `lab6_min_vtime`，由所选算法初始化，分别作为 Stride 的虚拟进度下限或 CFS 的最小虚拟运行时间。
+
 ### Stride 的差值上界、回绕与份额
 
 设最大步长为 `PASS_MAX`。若一轮开始时全部就绪进程的 stride 落在 `[m, m + PASS_MAX]`，本轮只推进最小值 `m`，推进后它仍在该区间内。因此新的最大值与最小值之差仍不超过 `PASS_MAX`。初始 stride 相同，所以固定就绪集合下可逐轮归纳。实际实现把较旧的入队值抬到当前虚拟时间，并用 64 位队列下限识别长期休眠的进程，避免古老的 32 位数值回绕后看起来仍然有效。
