@@ -157,6 +157,9 @@ KSRCDIR		+= kern/init \
 			   kern/syscall
 
 KCFLAGS		+= $(addprefix -I,$(KINCLUDE))
+ifneq ($(LAB6_SCHED_CLASS),)
+KCFLAGS		+= -DLAB6_SCHED_CLASS=$(LAB6_SCHED_CLASS)
+endif
 
 $(call add_files_cc,$(call listf_cc,$(KSRCDIR)),kernel,$(KCFLAGS))
 
