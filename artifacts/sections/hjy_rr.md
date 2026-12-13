@@ -174,17 +174,17 @@ sched class: RR_scheduler
 
 ### 5.2 priority 负载下的轮转记录
 
-在临时副本中把 `sched_class` 指向 `&default_sched_class`，用
-`make build-priority` 构造包含 `priority` 用户程序的镜像。`priority`
-创建 5 个 CPU 密集型子进程并分别设置 priority 1~5；RR 不读取 priority，
-因此预期 5 个子进程的 `acc` 计数大致相等，而不会像 Stride 那样按
-1:2:3:4:5 分配。
+在最终 `lab6` 上用 `LAB6_SCHED_CLASS=default_sched_class` 构造包含
+`priority` 用户程序的镜像（`make build-priority`）。`priority` 创建 5 个
+CPU 密集型子进程并分别设置 priority 1~5；RR 不读取 priority，因此预期
+5 个子进程的 `acc` 计数大致相等，而不会像 Stride 那样按 1:2:3:4:5 分配。
 
-实际运行输出（同一临时副本，补齐 Lab5 的 `trapentry.S` 后）：
+实际运行输出（最终 lab6，GCC 13.2.0 + QEMU 4.1.1）：
 
 ```text
 sched class: RR_scheduler
-[Test RR Scheduler] PASS
+++ setup timer interrupts
+kernel_execve: pid = 2, name = "priority".
 set priority to 6
 main: fork ok,now need to wait pids.
 set priority to 1
@@ -192,25 +192,28 @@ set priority to 2
 set priority to 3
 set priority to 4
 set priority to 5
-child pid 7, acc 408000, time 2010
-child pid 3, acc 420000, time 2010
-child pid 4, acc 428000, time 2010
-child pid 5, acc 428000, time 2010
-child pid 6, acc 428000, time 2020
-main: pid 3, acc 420000, time 2020
-main: pid 4, acc 428000, time 2020
-main: pid 5, acc 428000, time 2020
-main: pid 6, acc 428000, time 2020
-main: pid 7, acc 408000, time 2020
+100 ticks
+100 ticks
+child pid 7, acc 400000, time 2010
+child pid 3, acc 408000, time 2020
+child pid 4, acc 408000, time 2020
+child pid 5, acc 416000, time 2030
+child pid 6, acc 412000, time 2030
+main: pid 3, acc 408000, time 2030
+main: pid 4, acc 408000, time 2030
+main: pid 5, acc 416000, time 2040
+main: pid 6, acc 412000, time 2040
+main: pid 7, acc 400000, time 2040
+main: wait pids over
 sched result: 1 1 1 1 1
 all user-mode processes have quit.
 init check memory pass.
 ```
 
-5 个子进程的 `acc` 在 408000～428000 之间，最大差异约 5%，`sched result`
+5 个子进程的 `acc` 在 400000～416000 之间，最大差异约 4%，`sched result`
 为 `1 1 1 1 1`。这说明 RR 完全不读取 `lab6_priority`，5 个 CPU 密集型进程
-在 2 秒窗口内近似均分 CPU；作为对照，Stride 在同样负载下应得到接近
-1:2:3:4:5 的比例。
+在 2 秒窗口内近似均分 CPU；`100 ticks` 是 `print_ticks()` 的正常周期输出。
+作为对照，Stride 在同样负载下应得到接近 1:2:3:4:5 的比例。
 
 > **环境说明：** 早期验证时 `origin/lab6` 的 `kern/trap/trapentry.S` 中
 > `RESTORE_ALL` 和 `__alltraps → trap` 还是空的 Lab3/Lab5 占位注释，
