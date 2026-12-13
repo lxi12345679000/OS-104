@@ -240,6 +240,6 @@ trap 返回用户态 / cpu_idle / do_wait 等调度点
 
 ## 4. 当前验证状态
 
-- `make`：所有源码编译通过，最终链接只缺 `stride_sched_class`，需要罗茜完成 Stride 模块；
-- `make grade`：还需要贺佳怡的 `default_sched_class`（RR），之后才能跑 `[Test RR Scheduler] PASS`、`[Test Stride Scheduler] PASS` 和 `priority`；
+- `make`：所有源码编译通过，`stride_sched_class` 已由罗茜的 Stride 模块补齐；
+- `make grade`：最终 lab6 在 GCC 15.1.0 + QEMU 4.1.1 上通过 `RR Scheduler`、`Stride Scheduler` 和 `priority`，Total Score 60/60；
 - 最终验收环境：GCC 15.1.0 + QEMU 4.1.1（本机集成），以及罗茜的 GCC 10.2.0 + QEMU 4.1.1 复现环境。

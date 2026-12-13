@@ -174,17 +174,17 @@ sched class: RR_scheduler
 
 ### 5.2 priority 负载下的轮转记录
 
-在临时副本中把 `sched_class` 指向 `&default_sched_class`，用
-`make build-priority` 构造包含 `priority` 用户程序的镜像。`priority`
-创建 5 个 CPU 密集型子进程并分别设置 priority 1~5；RR 不读取 priority，
-因此预期 5 个子进程的 `acc` 计数大致相等，而不会像 Stride 那样按
-1:2:3:4:5 分配。
+在最终 `lab6` 上用 `LAB6_SCHED_CLASS=default_sched_class` 构造包含
+`priority` 用户程序的镜像（`make build-priority`）。`priority` 创建 5 个
+CPU 密集型子进程并分别设置 priority 1~5；RR 不读取 priority，因此预期
+5 个子进程的 `acc` 计数大致相等，而不会像 Stride 那样按 1:2:3:4:5 分配。
 
-实际运行输出（同一临时副本，补齐 Lab5 的 `trapentry.S` 后）：
+实际运行输出（最终 lab6，GCC 13.2.0 + QEMU 4.1.1）：
 
 ```text
 sched class: RR_scheduler
-[Test RR Scheduler] PASS
+++ setup timer interrupts
+kernel_execve: pid = 2, name = "priority".
 set priority to 6
 main: fork ok,now need to wait pids.
 set priority to 1
@@ -192,33 +192,33 @@ set priority to 2
 set priority to 3
 set priority to 4
 set priority to 5
-child pid 7, acc 408000, time 2010
-child pid 3, acc 420000, time 2010
-child pid 4, acc 428000, time 2010
-child pid 5, acc 428000, time 2010
-child pid 6, acc 428000, time 2020
-main: pid 3, acc 420000, time 2020
-main: pid 4, acc 428000, time 2020
-main: pid 5, acc 428000, time 2020
-main: pid 6, acc 428000, time 2020
-main: pid 7, acc 408000, time 2020
+100 ticks
+100 ticks
+child pid 7, acc 400000, time 2010
+child pid 3, acc 408000, time 2020
+child pid 4, acc 408000, time 2020
+child pid 5, acc 416000, time 2030
+child pid 6, acc 412000, time 2030
+main: pid 3, acc 408000, time 2030
+main: pid 4, acc 408000, time 2030
+main: pid 5, acc 416000, time 2040
+main: pid 6, acc 412000, time 2040
+main: pid 7, acc 400000, time 2040
+main: wait pids over
 sched result: 1 1 1 1 1
 all user-mode processes have quit.
 init check memory pass.
 ```
 
-5 个子进程的 `acc` 在 408000～428000 之间，最大差异约 5%，`sched result`
+5 个子进程的 `acc` 在 400000～416000 之间，最大差异约 4%，`sched result`
 为 `1 1 1 1 1`。这说明 RR 完全不读取 `lab6_priority`，5 个 CPU 密集型进程
-在 2 秒窗口内近似均分 CPU；作为对照，Stride 在同样负载下应得到接近
-1:2:3:4:5 的比例。
+在 2 秒窗口内近似均分 CPU；`100 ticks` 是 `print_ticks()` 的正常周期输出。
+作为对照，Stride 在同样负载下应得到接近 1:2:3:4:5 的比例。
 
-> **环境说明：** 石欣哲的 `origin/lab6` 中 `kern/trap/trapentry.S` 的
-> `RESTORE_ALL` 和 `__alltraps → trap` 仍是空的 Lab3/Lab5 占位注释。
-> `make` 能编译，但第一次 `forkret → forkrets → sret` 时不会恢复 trapframe，
-> 内核会停在 `++ setup timer interrupts` 之后。验证 RR 时我在临时评分副本中
-> 补入了 Lab5 的 `trapentry.S` 实现（未提交到本分支），补齐后 RR 与
-> `priority` 负载都能正常跑完。该公共代码回填应由石欣哲/罗茜在 `lab6`
-> 分支修正。
+> **环境说明：** 早期验证时 `origin/lab6` 的 `kern/trap/trapentry.S` 中
+> `RESTORE_ALL` 和 `__alltraps → trap` 还是空的 Lab3/Lab5 占位注释，
+> 内核会停在 `++ setup timer interrupts` 之后。最终 `lab6` 已由石欣哲用
+> Lab5 提交 `1e619bc` 的版本回填，RR 与 `priority` 负载都能正常跑完。
 >
 > **QEMU 版本：** 本机 `/usr/bin/qemu-system-riscv64` 是 8.2.2（OpenSBI
 > v1.3），但本实验 `libs/sbi.h` 使用旧版 SBI 调用（a7=EID），OpenSBI 1.3
@@ -229,27 +229,35 @@ init check memory pass.
 
 ### 5.3 复跑命令
 
+最终 `lab6` 通过 `LAB6_SCHED_CLASS` 在编译期选择调度类，切回 RR 不需要
+再修改 `sched_init()`：
+
 ```bash
 cd code
-# 临时把 sched_init() 的 sched_class 改为 &default_sched_class（不要提交）
-make build-priority -j"$(nproc)"
-qemu-system-riscv64 -machine virt -nographic -bios default \
-    -device loader,file=bin/ucore.img,addr=0x80200000
+make clean
+make build-priority LAB6_SCHED_CLASS=default_sched_class
+timeout 12s make qemu </dev/null
 ```
 
-评分命令（与罗茜的 Stride 合入后）：
+最终 `make grade`（GCC 15.1.0 + QEMU 4.1.1）结果：
 
-```bash
-make grade
+```text
+RR Scheduler:       OK
+Stride Scheduler:   OK
+priority:           OK
+Total Score:        60/60
 ```
+
+完整日志见 `logs/make_grade_lab6.txt`。
 
 ## 6. Challenge 1：FIFO / SJF / SRTF / 静态优先级
 
 指导书 Challenge 1 的要求是“实现尽可能多的基本调度算法，并设计测试用例，
 定量分析不同指标上的差异，说明适用范围”。本实验在
-`default_sched.c` 中实现了四种附加策略，**不新增文件、不修改 Makefile、
-不修改 `proc.h` 等公共结构**，因此不会和石欣哲的公共构建、罗茜的 Stride
-文件冲突。
+`default_sched.c` 中实现了四种附加策略，**不新增源文件、不修改 Makefile、
+不修改 `proc.h`/`proc.c` 等公共结构**；仅在共享的 `default_sched.h` 中
+补充四个 `extern` 声明，使最终 `LAB6_SCHED_CLASS` 能按名字选择这些类。
+因此不会和石欣哲的公共构建、罗茜的 Stride 文件冲突。
 
 ### 6.1 字段复用约定
 
@@ -341,12 +349,47 @@ SJF、SRTF、Priority 的顺序相同；W3 中 burst 全相等，只有 Priority
 
 四种策略的 `struct sched_class` 对象都是全局符号：
 `fifo_sched_class`、`sjf_sched_class`、`srtf_sched_class`、
-`prio_sched_class`。验证时在临时副本中把 `sched_init()` 的
+`prio_sched_class`，并已在 `default_sched.h` 中声明。最终 `lab6` 的
+`LAB6_SCHED_CLASS` 编译选项可以直接按名字选择：
 
-```c
-sched_class = &stride_sched_class;
+```bash
+cd code
+make clean
+make build-priority LAB6_SCHED_CLASS=fifo_sched_class
+# 也可以换成 sjf_sched_class / srtf_sched_class / prio_sched_class
+timeout 30s make qemu </dev/null
 ```
 
-改成对应的 `&fifo_sched_class` 等即可；**该改动不提交**，最终 `lab6` 仍以
-`stride_sched_class` 为默认调度类。`make grade` 只检查 RR 和 Stride，新增的
-四个类不会改变默认调度行为。
+不传 `LAB6_SCHED_CLASS` 时仍以 `stride_sched_class` 为默认调度类；
+`make grade` 只检查 RR 和 Stride，新增的四个类不会改变默认调度行为。
+
+### 6.7 QEMU 实际运行对照
+
+用 `priority.c` 在最终 `lab6` 上对比 RR 和 FIFO；两者都不读取
+`lab6_priority`，但抢占行为不同：
+
+```bash
+# RR
+make clean
+make build-priority LAB6_SCHED_CLASS=default_sched_class
+timeout 30s make qemu </dev/null
+
+# FIFO（非抢占）
+make clean
+make build-priority LAB6_SCHED_CLASS=fifo_sched_class
+timeout 30s make qemu </dev/null
+```
+
+实测结果（GCC 13.2.0 + QEMU 4.1.1）：
+
+| 策略 | 5 个子进程的 acc | `sched result` |
+|---|---|---|
+| RR | 392000, 392000, 380000, 416000, 416000 | `1 1 1 1 1` |
+| FIFO | 2024000, 4000, 4000, 4000, 4000 | `1 0 0 0 0` |
+
+RR 让 5 个子进程在 2 秒窗口内轮流执行，acc 接近均分。FIFO 非抢占，第一个
+子进程独占 CPU 直到自己的 2 秒窗口结束；其余进程在排队期间
+`gettime_msec()` 已经超过 2000 ms，被调度后只累加 4000 就退出，因此
+`sched result` 为 `1 0 0 0 0`。这与 6.5 的结论一致：FIFO 对“同时到达、
+各有响应时限”的负载会产生明显的护航效应（convoy effect），RR 则能让所有
+进程都获得执行机会。
