@@ -7,6 +7,12 @@ extern struct sched_class default_sched_class;
 extern struct sched_class stride_sched_class;
 extern struct sched_class stride_list_sched_class;
 extern struct sched_class cfs_sched_class;
+/* Challenge 1 classes (2412105).  Declared here so that the final
+ * LAB6_SCHED_CLASS build switch can select them by name. */
+extern struct sched_class fifo_sched_class;
+extern struct sched_class sjf_sched_class;
+extern struct sched_class srtf_sched_class;
+extern struct sched_class prio_sched_class;
 
 #endif /* !__KERN_SCHEDULE_SCHED_RR_H__ */
 

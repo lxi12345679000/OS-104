@@ -190,6 +190,11 @@ if (proc->time_slice == 0) {
    `proc->lab6_priority` 与 `current->lab6_priority`，更高时置
    `current->need_resched`；同时保留时间片耗尽时的同级轮转。
 
+最终集成时，为了让 `LAB6_SCHED_CLASS` 能按名字选中这四类，在共享头文件
+`default_sched.h` 中补充了 `fifo_sched_class`、`sjf_sched_class`、
+`srtf_sched_class`、`prio_sched_class` 四个 `extern` 声明；没有改动
+`default_sched.c` 之外的实现代码。
+
 ### 5.4 测试与结果
 
 临时内核测试构造三组负载（同时到达的 8/4/2/1 混合、短作业晚到、burst 相同
@@ -200,13 +205,12 @@ if (proc->time_slice == 0) {
 
 ## 6. 复跑命令
 
-在 `code/` 下：
+最终 `lab6` 通过 `LAB6_SCHED_CLASS` 在编译期选择调度类。在 `code/` 下：
 
 ```bash
-# 临时把 sched_init() 中的 sched_class 指向 &default_sched_class
-make -j"$(nproc)"
-qemu-system-riscv64 -machine virt -nographic -bios default \
-    -device loader,file=bin/ucore.img,addr=0x80200000
+make clean
+make build-priority LAB6_SCHED_CLASS=default_sched_class
+timeout 12s make qemu </dev/null
 ```
 
 预期输出包含：
@@ -216,7 +220,17 @@ sched class: RR_scheduler
 [Test RR Scheduler] PASS
 ```
 
-完整评分命令（需罗茜的 Stride 实现合入后）：
+Challenge 1 的四种策略也可以直接选择：
+
+```bash
+make clean
+make build-priority LAB6_SCHED_CLASS=fifo_sched_class
+# 也可以换成 sjf_sched_class / srtf_sched_class / prio_sched_class
+timeout 30s make qemu </dev/null
+```
+
+最终 `make grade` 已在集成后的 `lab6` 上通过（RR/Stride/priority，
+Total Score 60/60）：
 
 ```bash
 make grade
