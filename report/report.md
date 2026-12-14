@@ -592,7 +592,7 @@ priority:           OK
 Total Score:        60/60
 ```
 
-完整日志见 [logs/make_grade_lab6.txt](../logs/make_grade_lab6.txt)。
+完整日志见 logs/make_grade_lab6.txt（归档于提交历史）。
 
 #### Challenge 1：FIFO / SJF / SRTF / 静态优先级
 
@@ -828,9 +828,9 @@ Total Score: 60/60
 
 完整日志文件：
 
-- `../logs/make_grade_lab6.txt`：`make grade` 完整输出；
-- `../logs/priority_qemu_output.txt`：`priority` 在 QEMU 中的完整串口输出；
-- `../logs/lqx-logs/`：罗茜提供的 Stride、链表版 Stride、CFS 专项日志。
+- `logs/make_grade_lab6.txt`：`make grade` 完整输出（归档于提交历史）；
+- `logs/priority_qemu_output.txt`：`priority` 在 QEMU 中的完整串口输出（归档于提交历史）；
+- `logs/lqx-logs/`：罗茜提供的 Stride、链表版 Stride、CFS 专项日志（归档于提交历史）。
 
 评测过程中修正了一个公共问题：`print_ticks()` 在 `DEBUG_GRADE` 下原本会在 100 ticks 时提前 `panic("EOT: kernel seems ok.")`，导致 `priority` 跑不完；移除该提前 panic 后，评分完整通过。
 
@@ -865,7 +865,7 @@ Total Score: 60/60
 | Stride（链表） | 50 / 300 | 200 | 300 / 300 | 510 / 550 | 2390 |
 | CFS | 0 / 200 | 10 | 220 / 210 | 430 / 440 | 2200 |
 
-原始串口日志在 `../logs/bench-logs/`：`rr.txt`、`stride_heap.txt`、`stride_list.txt`、`cfs.txt`。
+原始串口日志在 `logs/bench-logs/`：`rr.txt`、`stride_heap.txt`、`stride_list.txt`、`cfs.txt`（归档于提交历史）。
 
 **结果分析：**
 
