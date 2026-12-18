@@ -127,7 +127,7 @@ proc_init(void) {
     set_proc_name(initproc, "init");
 }
 
-//lab5 function2 2412896 update alloc_proc
+//lab6 function1-1 2412896 update alloc_proc
 static struct proc_struct *
 alloc_proc(void) {
     struct proc_struct *proc = kmalloc(sizeof(struct proc_struct));
